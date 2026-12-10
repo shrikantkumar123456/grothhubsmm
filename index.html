@@ -173,6 +173,7 @@ var CONFIG={
   androidOnly:true   // count Lead from Android only (set false to test on PC)
 };
 var DEBUG=/[?&]debug=1/.test(location.search);
+if(/[?&]reset=1/.test(location.search)){try{localStorage.removeItem('gh_lead_done');sessionStorage.removeItem('gh_lead_done');document.cookie='gh_lead_done=;max-age=0;path=/'}catch(e){}}
 
 (function(){
   var ua=navigator.userAgent;
@@ -202,7 +203,7 @@ var DEBUG=/[?&]debug=1/.test(location.search);
     if(document.hidden){if(since!==null){vis+=performance.now()-since;since=null}}else since=performance.now();
   });
   function visibleMs(){return vis+(since!==null?performance.now()-since:0)}
-  ['pointerdown','touchstart','mousedown'].forEach(function(ev){
+  (window.PointerEvent?['pointerdown']:['touchstart','mousedown']).forEach(function(ev){
     document.addEventListener(ev,function(e){if(e.isTrusted)lastDown=performance.now()},{capture:true,passive:true});
   });
   document.addEventListener('keydown',function(e){if(e.isTrusted&&(e.key==='Enter'||e.key===' '))lastKey=performance.now()},true);
@@ -211,9 +212,9 @@ var DEBUG=/[?&]debug=1/.test(location.search);
     if(n.webdriver)return 'webdriver';
     if(/HeadlessChrome|PhantomJS|Selenium|Puppeteer|Playwright|Lighthouse|GTmetrix|bot\b|crawl|spider|slurp|facebookexternalhit|python|curl|wget/i.test(ua))return 'bot-ua';
     if(w._phantom||w.callPhantom||w.__nightmare||w.domAutomation||w.domAutomationController||w.__selenium_unwrapped||w.__webdriver_evaluate||document.documentElement.getAttribute('webdriver'))return 'automation';
-    if(!n.languages||!n.languages.length)return 'no-lang';
+    if(!(n.languages&&n.languages.length)&&!n.language)return 'no-lang';
     if(!w.innerWidth||!w.screen||!w.screen.width)return 'no-screen';
-    if(/Android/i.test(ua)&&!(n.maxTouchPoints>0))return 'fake-android';
+    if(/Android/i.test(ua)&&!(n.maxTouchPoints>0)&&!('ontouchstart' in w))return 'fake-android';
     return null;
   }
   function store(){
@@ -230,14 +231,13 @@ var DEBUG=/[?&]debug=1/.test(location.search);
     var now=Date.now(),kb=performance.now()-lastKey<800;
     if(!e.isTrusted)return 'untrusted-click';
     var b=botReason();if(b)return b;
-    if(CONFIG.androidOnly&&!/Android/i.test(navigator.userAgent))return 'not-android';
+    if(CONFIG.androidOnly&&!DEBUG&&!/Android/i.test(navigator.userAgent))return 'not-android';
     if(visibleMs()<CONFIG.minMs)return 'too-fast';
     if(!kb){
-      if(e.detail===0)return 'synthetic-click';
       if(lastDown===null)return 'no-press';
-      if(performance.now()-lastDown<10)return 'instant-press';
+      if(performance.now()-lastDown<8)return 'instant-press';
     }
-    if(done())return 'already-counted';
+    if(done()&&!DEBUG)return 'already-counted';
     var recent=clicks.filter(function(t){return now-t<10000});
     if(recent.length&&now-recent[recent.length-1]<3000)return 'repeat-click';
     if(recent.length>=4)return 'click-flood';
